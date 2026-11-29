@@ -38,11 +38,14 @@ class questions extends \core\task\adhoc_task {
      * @return void
      */
     public function execute() {
-        global $DB, $CFG;
+        global $DB;
         require_once(__DIR__ . '/../../locallib.php');
 
+        $component = 'local_aiquestions_m2';
+        $prefix = '[' . $component . '] ';
+
         // Read numoftries from settings (at least 1 try).
-        $numoftries = max(1, (int) get_config('local_aiquestions_m2', 'numoftries'));
+        $numoftries = max(1, (int) get_config($component, 'numoftries'));
 
         // Get the data from the task.
         $data = $this->get_custom_data();
@@ -65,20 +68,23 @@ class questions extends \core\task\adhoc_task {
         $dbrecord->uniqid = $uniqid;
         $dbrecord->gift = '';
         $dbrecord->success = '';
-        $inserted = $DB->insert_record('local_aiquestions_m2', $dbrecord);
+        $inserted = $DB->insert_record($component, $dbrecord);
 
         $created = false;     // Array of created questions on success.
         $tries = 0;           // Number of tries made so far.
         $lasterror = '';      // Last error message (stored in DB when everything fails).
 
-        echo "[local_aiquestions_m2] Creating questions...\n";
+        mtrace($prefix . get_string('task_creating', $component));
 
         while (!$created && $tries < $numoftries) {
             $tries++;
-            echo "[local_aiquestions_m2] Try $tries of $numoftries...\n";
+            mtrace($prefix . get_string('task_try', $component, (object) [
+                'try' => $tries,
+                'max' => $numoftries,
+            ]));
 
             // First update DB on tries, so the UI can show the progress.
-            $DB->update_record('local_aiquestions_m2', (object) [
+            $DB->update_record($component, (object) [
                 'id' => $inserted,
                 'tries' => $tries,
                 'timemodified' => time(),
@@ -91,27 +97,27 @@ class questions extends \core\task\adhoc_task {
                 // Error returned by the AI API.
                 if (isset($questions->error)) {
                     $lasterror = (string) $questions->error;
-                    echo "[local_aiquestions_m2] API error: $lasterror\n";
+                    mtrace($prefix . get_string('task_apierror', $component, $lasterror));
 
                     // A 400 error (e.g. text too long) will not get better by retrying.
                     $errorcode = $questions->errorcode ?? '';
                     if ($errorcode === 'badrequest' || preg_match('/^400\b/', $lasterror)) {
-                        echo "[local_aiquestions_m2] Non-retryable error, stopping.\n";
+                        mtrace($prefix . get_string('error_nonretryable', $component));
                         break;
                     }
                     continue;
                 }
 
                 if (!property_exists($questions, 'text') || trim((string) $questions->text) === '') {
-                    $lasterror = 'No question text returned.';
-                    echo "[local_aiquestions_m2] Error: $lasterror\n";
+                    $lasterror = get_string('error_notext', $component);
+                    mtrace($prefix . get_string('task_error', $component, $lasterror));
                     continue;
                 }
 
                 // Check gift format.
                 if (!\local_aiquestions_m2_check_gift($questions->text)) {
-                    $lasterror = 'The AI output did not contain valid GIFT questions.';
-                    echo "[local_aiquestions_m2] Error: $lasterror\n";
+                    $lasterror = get_string('error_gifinvalid', $component);
+                    mtrace($prefix . get_string('task_error', $component, $lasterror));
                     continue;
                 }
 
@@ -127,8 +133,8 @@ class questions extends \core\task\adhoc_task {
                 );
 
                 if (empty($result)) {
-                    $lasterror = 'The GIFT was valid, but no question could be saved.';
-                    echo "[local_aiquestions_m2] Error: $lasterror\n";
+                    $lasterror = get_string('error_nosave', $component);
+                    mtrace($prefix . get_string('task_error', $component, $lasterror));
                     continue;
                 }
 
@@ -142,10 +148,10 @@ class questions extends \core\task\adhoc_task {
                 }
                 $created = $result;
 
-                echo "[local_aiquestions_m2] Successfully created " . count($success) . " questions!\n";
+                mtrace($prefix . get_string('task_success', $component, count($success)));
 
                 // Insert success creation info to DB.
-                $DB->update_record('local_aiquestions_m2', (object) [
+                $DB->update_record($component, (object) [
                     'id' => $inserted,
                     'gift' => $questions->text,
                     'tries' => $tries,
@@ -154,14 +160,17 @@ class questions extends \core\task\adhoc_task {
                 ]);
             } catch (\Throwable $e) {
                 $lasterror = get_class($e) . ': ' . $e->getMessage();
-                echo "[local_aiquestions_m2] Exception on try $tries: $lasterror\n";
-                // Do not retry on exceptions thrown by our own code paths forever: loop is bounded by numoftries.
+                mtrace($prefix . get_string('task_exception', $component, (object) [
+                    'try' => $tries,
+                    'error' => $lasterror,
+                ]));
+                // The loop is bounded by numoftries, so exceptions cannot cause endless retries.
             }
         }
 
         // If questions were not created, mark the request as failed.
         if (!$created) {
-            $DB->update_record('local_aiquestions_m2', (object) [
+            $DB->update_record($component, (object) [
                 'id' => $inserted,
                 'tries' => $tries,
                 'timemodified' => time(),
@@ -169,7 +178,10 @@ class questions extends \core\task\adhoc_task {
                 // The 'gift' column is not used on failure, so it carries the reason of the failure.
                 'gift' => $lasterror,
             ]);
-            echo "[local_aiquestions_m2] Generation failed after $tries tries. Last error: $lasterror\n";
+            mtrace($prefix . get_string('task_failed', $component, (object) [
+                'tries' => $tries,
+                'error' => $lasterror,
+            ]));
         }
     }
 }

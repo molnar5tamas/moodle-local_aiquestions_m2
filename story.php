@@ -41,8 +41,9 @@ if (!function_exists('local_aiquestions_m2_pdf_to_text')) {
     /**
      * Extract the text of a PDF stored_file.
      *
-     * Tries the pdftotext binary first (keeps accented characters, e.g. Hungarian),
-     * and falls back to the bundled smalot parser (local_aiquestions_m2_extract_pdf_text) when pdftotext is not available.
+     * Uses the pdftotext binary only when the administrator selected it and set its full path in the
+     * plugin settings (keeps accented characters, e.g. Hungarian). Otherwise, or when pdftotext returns
+     * nothing, falls back to the bundled smalot parser (local_aiquestions_m2_extract_pdf_text).
      *
      * @param stored_file $file PDF file (course resource or user draft)
      * @return string Extracted text (empty string on failure)
@@ -50,12 +51,15 @@ if (!function_exists('local_aiquestions_m2_pdf_to_text')) {
     function local_aiquestions_m2_pdf_to_text(stored_file $file): string {
         $text = '';
 
-        // 1. pdftotext, if the server has it and shell_exec is not disabled.
-        $disabled = array_map('trim', explode(',', (string)ini_get('disable_functions')));
-        if (function_exists('shell_exec') && !in_array('shell_exec', $disabled)) {
+        // 1. pdftotext (poppler-utils), only when an administrator selected it and configured its full path.
+        // The binary is never looked up in PATH: it must be an executable file set in the plugin settings.
+        $engine = get_config('local_aiquestions_m2', 'pdfengine') ?: 'smalot';
+        $pdftotext = trim((string)get_config('local_aiquestions_m2', 'pathtopdftotext'));
+        if ($engine === 'poppler' && $pdftotext !== '' && is_executable($pdftotext)) {
             $tmppath = $file->copy_content_to_temp();
             if ($tmppath) {
-                $out = shell_exec('pdftotext -enc UTF-8 ' . escapeshellarg($tmppath) . ' - 2>/dev/null');
+                $cmd = escapeshellarg($pdftotext) . ' -enc UTF-8 ' . escapeshellarg($tmppath) . ' - 2>/dev/null';
+                $out = shell_exec($cmd);
                 @unlink($tmppath);
                 if (is_string($out) && trim($out) !== '') {
                     $text = $out;

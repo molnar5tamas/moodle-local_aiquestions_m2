@@ -1,6 +1,6 @@
 # AI Text to questions generator #
 
-This plugin allows you to automatically create questions on a given text using AI providers through Moodle's built-in AI subsystem. It supports various AI providers including OpenAI, Azure AI, and others configured through Moodle's AI management interface.
+This plugin allows you to automatically create questions on a given text using AI providers through Moodle's built-in AI subsystem. It supports various AI providers including OpenAI, Azure AI, and others configured through Moodle's AI management interface..
 
 ## Requirements ##
 

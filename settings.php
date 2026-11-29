@@ -35,8 +35,8 @@ if ($hassiteconfig) {
         get_string('provider_desc', 'local_aiquestions_m2'),
         'moodle_ai',
         [
-            'moodle_ai' => 'Moodle AI Subsystem',
-            'ollama' => 'Ollama',
+            'moodle_ai' => get_string('provider_moodle_ai', 'local_aiquestions_m2'),
+            'ollama' => get_string('provider_ollama', 'local_aiquestions_m2'),
         ]
     ));
 
@@ -86,6 +86,33 @@ if ($hassiteconfig) {
         PARAM_INT,
         10
     ));
+
+    // PDF text extraction.
+    $settings->add(new admin_setting_heading(
+        'local_aiquestions_m2/pdfheading',
+        get_string('pdfheading', 'local_aiquestions_m2'),
+        ''
+    ));
+
+    $settings->add(new admin_setting_configselect(
+        'local_aiquestions_m2/pdfengine',
+        get_string('pdfengine', 'local_aiquestions_m2'),
+        get_string('pdfengine_desc', 'local_aiquestions_m2'),
+        'smalot',
+        [
+            'smalot' => get_string('pdfengine_smalot', 'local_aiquestions_m2'),
+            'poppler' => get_string('pdfengine_poppler', 'local_aiquestions_m2'),
+        ]
+    ));
+
+    // Full path to the pdftotext binary (validated as an executable file by Moodle).
+    $settings->add(new admin_setting_configexecutable(
+        'local_aiquestions_m2/pathtopdftotext',
+        get_string('pathtopdftotext', 'local_aiquestions_m2'),
+        get_string('pathtopdftotext_desc', 'local_aiquestions_m2'),
+        ''
+    ));
+    $settings->hide_if('local_aiquestions_m2/pathtopdftotext', 'local_aiquestions_m2/pdfengine', 'neq', 'poppler');
 
     // Presets.
     $settings->add(new admin_setting_heading(

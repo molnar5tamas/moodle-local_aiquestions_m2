@@ -49,7 +49,7 @@ if ($record && (int) $record->userid !== (int) $USER->id && !is_siteadmin()) {
 // Status: pending / ready / failed.
 $status = 'failed';
 $gift = '';
-$reason = 'There is no query (uniqid=' . s($uniqid) . ').';
+$reason = get_string('error_noquery', 'local_aiquestions_m2', s($uniqid));
 if ($record) {
     $success = json_decode((string) $record->success, true);
     if (is_array($success) && !empty($success) && trim((string) $record->gift) !== '') {
@@ -60,13 +60,13 @@ if ($record) {
         || ((string) $record->gift !== '' && empty($success))
     ) {
         $status = 'failed';
-        $reason = 'Generation was unsuccessful.';
+        $reason = get_string('error_unsuccessful', 'local_aiquestions_m2');
         if (is_siteadmin()) {
             $reason .= ' ' . (string) $record->gift;
         }
     } else {
         $status = 'pending';
-        $reason = 'The generation is still running; please try again in a few seconds.';
+        $reason = get_string('error_pending', 'local_aiquestions_m2');
     }
 }
 
