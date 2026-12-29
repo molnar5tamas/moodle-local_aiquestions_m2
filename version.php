@@ -26,7 +26,7 @@ defined('MOODLE_INTERNAL') || die();
 
 $plugin->component = 'local_aiquestions_m2';
 $plugin->release = '2.3';
-$plugin->version = 2026121000;
+$plugin->version = 2026122300;
 $plugin->requires = 2024100700; // Requires Moodle 4.5 or later for AI subsystem.
 $plugin->supported = [405, 503]; // Moodle 4.5 LTS up to Moodle 5.3 LTS.
 $plugin->maturity = MATURITY_STABLE;

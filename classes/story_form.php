@@ -128,71 +128,47 @@ class local_aiquestions_m2_story_form extends moodleform {
     }
 
     /**
-     * Get PDF resources from the course.
+     * Get the PDF files of the course activities that the current user may open.
+     *
+     * The same list is used to build the selector and to check the submitted value.
      *
      * @param int $courseid Course ID
      * @return array Array of PDF options for dropdown (file id => label)
      */
     private function get_course_pdfs($courseid) {
-        global $DB;
-
-        $pdfoptions = [];
-
-        // Get all resource modules in the course that have a PDF file.
-        $sql = "SELECT f.id AS fileid, r.name, f.filename
-                FROM {resource} r
-                JOIN {course_modules} cm ON cm.instance = r.id
-                JOIN {modules} m ON m.id = cm.module
-                JOIN {context} ctx ON ctx.instanceid = cm.id
-                JOIN {files} f ON f.contextid = ctx.id
-                WHERE cm.course = :courseid
-                AND m.name = 'resource'
-                AND f.component = 'mod_resource'
-                AND f.filearea = 'content'
-                AND f.filename != '.'
-                AND LOWER(f.filename) LIKE '%.pdf'
-                AND ctx.contextlevel = 70
-                ORDER BY r.name, f.filename";
-
-        $resources = $DB->get_records_sql($sql, ['courseid' => $courseid]);
+        $modnames = ['resource'];
 
         // Check if mod_securepdf is installed and enabled.
-        $pluginmanager = \core_plugin_manager::instance();
-        $securepdfinfo = $pluginmanager->get_plugin_info('mod_securepdf');
-        if ($securepdfinfo && ($securepdfinfo->is_enabled())) {
-            // Get all securepdf modules in the course that have a PDF file.
-            $sql = "SELECT f.id AS fileid, r.name, f.filename
-                FROM {securepdf} r
-                JOIN {course_modules} cm ON cm.instance = r.id
-                JOIN {modules} m ON m.id = cm.module
-                JOIN {context} ctx ON ctx.instanceid = cm.id
-                JOIN {files} f ON f.contextid = ctx.id
-                WHERE cm.course = :courseid
-                AND m.name = 'securepdf'
-                AND f.component = 'mod_securepdf'
-                AND f.filearea = 'content'
-                AND f.filename != '.'
-                AND LOWER(f.filename) LIKE '%.pdf'
-                AND ctx.contextlevel = 70
-                ORDER BY r.name, f.filename";
-
-            // Keyed by file id, so a plain "+" merge is safe (array_merge would renumber integer keys).
-            $resources = $resources + $DB->get_records_sql($sql, ['courseid' => $courseid]);
+        $securepdfinfo = \core_plugin_manager::instance()->get_plugin_info('mod_securepdf');
+        if ($securepdfinfo && $securepdfinfo->is_enabled()) {
+            $modnames[] = 'securepdf';
         }
 
-        foreach ($resources as $resource) {
-            $pdfoptions[$resource->fileid] = $resource->name . ' (' . $resource->filename . ')';
+        $modinfo = get_fast_modinfo($courseid);
+        $fs = get_file_storage();
+        $pdfoptions = [];
+
+        foreach ($modnames as $modname) {
+            foreach ($modinfo->get_instances_of($modname) as $cm) {
+                // Covers hidden activities, access restrictions and the view capability.
+                if (!$cm->uservisible) {
+                    continue;
+                }
+
+                $files = $fs->get_area_files($cm->context->id, 'mod_' . $modname, 'content', false, 'filename', false);
+                foreach ($files as $file) {
+                    if (strtolower(pathinfo($file->get_filename(), PATHINFO_EXTENSION)) !== 'pdf') {
+                        continue;
+                    }
+                    $pdfoptions[$file->get_id()] = $cm->get_formatted_name() . ' (' . s($file->get_filename()) . ')';
+                }
+            }
         }
 
-        // Add a default option for no PDF selected before all other options.
-        if (empty($pdfoptions)) {
-            $pdfoptions[0] = get_string('nopdfselected', 'local_aiquestions_m2');
-        } else {
-            asort($pdfoptions);
-            $pdfoptions = [0 => get_string('nopdfselected', 'local_aiquestions_m2')] + $pdfoptions;
-        }
+        asort($pdfoptions);
 
-        return $pdfoptions;
+        // The "no PDF selected" option comes before all other options.
+        return [0 => get_string('nopdfselected', 'local_aiquestions_m2')] + $pdfoptions;
     }
 
     /**
@@ -273,7 +249,8 @@ class local_aiquestions_m2_story_form extends moodleform {
                         $extracted = local_aiquestions_m2_extract_pdf_text($file->get_id());
                     }
                 } else if ($ext === 'docx' || $ext === 'pptx') {
-                    $tempfile = tempnam($CFG->dataroot . '/temp/', 'moodle_office_');
+                    // Moodle removes the request directory automatically.
+                    $tempfile = make_request_directory() . '/upload.' . $ext;
                     $file->copy_content_to($tempfile);
                     $zip = new \ZipArchive();
                     if ($zip->open($tempfile) === true) {
@@ -293,7 +270,6 @@ class local_aiquestions_m2_story_form extends moodleform {
                         }
                         $zip->close();
                     }
-                    @unlink($tempfile);
                 }
 
                 $filechars = mb_strlen($extracted, 'UTF-8');

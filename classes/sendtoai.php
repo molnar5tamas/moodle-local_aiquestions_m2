@@ -61,7 +61,7 @@ class sendtoai {
         global $USER;
 
         // Context validation and permission check.
-        $context = \core\context::instance_by_id($contextid);
+        // $context = \core\context::instance_by_id($contextid); .
 
         // Prepare the action.
         $action = new \core_ai\aiactions\generate_text(

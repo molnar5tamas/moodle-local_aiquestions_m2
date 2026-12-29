@@ -1,4 +1,4 @@
-// This file is part of Moodle - http://moodle.org/
+// This file is part of Moodle - https://moodle.org/
 //
 // Moodle is free software: you can redistribute it and/or modify
 // it under the terms of the GNU General Public License as published by
@@ -11,33 +11,47 @@
 // GNU General Public License for more details.
 //
 // You should have received a copy of the GNU General Public License
-// along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
+// along with Moodle.  If not, see <https://www.gnu.org/licenses/>.
 
 /**
  * Code for checking questions generation state.
  *
- * @package
- * @category    admin
+ * @module      local_aiquestions_m2/state
  * @copyright   2023 Ruthy Salomon <ruthy.salomon@gmail.com> , Yedidia Klein <yedidia@openapp.co.il>
  * @license     https://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 
-define(['jquery', 'core/ajax', 'core/templates', 'core/str'], function($, Ajax, Templates, str) {
+define(['jquery', 'core/ajax', 'core/templates', 'core/notification'], function($, Ajax, Templates, Notification) {
     // Load the state of the questions generation every 20 seconds.
     var intervalId = setInterval(function() {
         checkState(intervalId);
     }, 20000);
 
     /**
-     * Check the state of the questions generation.
-     * @param {int} intervalId The interval id.
+     * Render a template and put the result inside the given element.
+     *
+     * @param {String} template The template name.
+     * @param {Object} context The template context.
+     * @param {String} selector The selector of the target element.
      * @return {void}
-     * @example
-     *  checkState(intervalId);
+     */
+    function renderInto(template, context, selector) {
+        Templates.render(template, context).then(function(html, js) {
+            // This also notifies the filters (e.g. MathJax) about the new content.
+            Templates.replaceNodeContents(selector, html, js);
+            return true;
+        }).catch(Notification.exception);
+    }
+
+    /**
+     * Check the state of the questions generation.
+     *
+     * @param {Number} intervalId The interval id.
+     * @return {void}
      */
     function checkState(intervalId) {
-        var userid = $("#local_aiquestions_m2_userid")[0].outerText;
-        var uniqid = $("#local_aiquestions_m2_uniqid")[0].outerText;
+        var userid = $("#local_aiquestions_m2_userid").text().trim();
+        var uniqid = $("#local_aiquestions_m2_uniqid").text().trim();
         var promises = Ajax.call([{
             methodname: 'local_aiquestions_m2_check_state',
             args: {
@@ -45,48 +59,41 @@ define(['jquery', 'core/ajax', 'core/templates', 'core/str'], function($, Ajax, 
                 uniqid: uniqid
             }
         }]);
-        promises[0].then(function(showSuccess) {
-            // If Questions are ready, show success message.
-            if (showSuccess[0].success != '') {
-                var successmessage = JSON.parse(showSuccess[0].success);
-                if (Object.keys(successmessage).length == 1) {
-                    var single = true;
-                } else {
-                    var single = false;
-                }
-                if (showSuccess[0].success == "0") { //Error (probably question not created after n tries).
-                    var error = showSuccess[0].tries;
-                } else {
-                    var error = '';
-                }
-                //
+
+        promises[0].then(function(response) {
+            var state = response[0];
+            var finished = state.success != '';
+
+            // If questions are ready (or failed), show the result message.
+            if (finished) {
+                // Stop checking the state.
+                clearInterval(intervalId);
+
+                var questions = JSON.parse(state.success);
+                // A value of "0" means no question was created after all the tries.
+                var error = state.success == "0" ? state.tries : '';
                 var courseid = $("#local_aiquestions_m2_courseid").data('courseid') || M.cfg.courseId;
 
-                Templates.render('local_aiquestions_m2/success', { success: successmessage,
-                                                                wwwroot: M.cfg.wwwroot,
-                                                                error: error,
-                                                                single: single,
-                                                                courseid: courseid }).then(function(html) {
-                    $("#local_aiquestions_m2_success").html(html);
-                });
-				//
-                // Stop checking the state while questions are ready.
-                clearInterval(intervalId);
+                renderInto('local_aiquestions_m2/success', {
+                    success: questions,
+                    wwwroot: M.cfg.wwwroot,
+                    error: error,
+                    single: Object.keys(questions).length == 1,
+                    courseid: courseid
+                }, '#local_aiquestions_m2_success');
             }
+
             // Show info if exists.
-            if (showSuccess[0].tries !== null) {
+            if (state.tries !== null) {
                 // If the questions are ready, show 100%.
-                if (showSuccess[0].success != '') {
-                    var percent = 100;
-                } else {
-                    var percent = Math.round((showSuccess[0].tries / showSuccess[0].numoftries) * 100);
-                }
-                Templates.render('local_aiquestions_m2/info', { tries: showSuccess[0].tries,
-                                                             numoftries: showSuccess[0].numoftries,
-                                                             percent: percent }).then(function(html) {
-                    $("#local_aiquestions_m2_info").html(html);
-                });
+                var percent = finished ? 100 : Math.round((state.tries / state.numoftries) * 100);
+                renderInto('local_aiquestions_m2/info', {
+                    tries: state.tries,
+                    numoftries: state.numoftries,
+                    percent: percent
+                }, '#local_aiquestions_m2_info');
             }
-        });
+            return true;
+        }).catch(Notification.exception);
     }
 });

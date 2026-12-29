@@ -260,6 +260,8 @@ if ($mform->is_cancelled()) {
                                 'courseid' => $data->courseid,
                                 'userid' => $USER->id,
                                 'uniqid' => $uniqid ]);
+        // Run the task as the requesting user, not as the cron administrator.
+        $task->set_userid($USER->id);
         \core\task\manager::queue_adhoc_task($task);
         $success = get_string('tasksuccess', 'local_aiquestions_m2');
     } else {

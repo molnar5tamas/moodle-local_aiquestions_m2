@@ -70,6 +70,9 @@ class questions extends \core\task\adhoc_task {
         $dbrecord->success = '';
         $inserted = $DB->insert_record($component, $dbrecord);
 
+        // Context used to format and clean the AI generated text.
+        $context = \context_course::instance($courseid);
+
         $created = false;     // Array of created questions on success.
         $tries = 0;           // Number of tries made so far.
         $lasterror = '';      // Last error message (stored in DB when everything fails).
@@ -140,9 +143,17 @@ class questions extends \core\task\adhoc_task {
 
                 $success = [];
                 foreach ($result as $question) {
+                    // The text comes from an AI model, so it is untrusted. The template prints it
+                    // unescaped, therefore it must be formatted and cleaned here.
+                    $questiontext = format_text(
+                        $question->questiontext,
+                        $question->questiontextformat ?? FORMAT_HTML,
+                        ['context' => $context, 'noclean' => false]
+                    );
+
                     $success[] = [
                         'id' => $question->id,
-                        'questiontext' => $question->questiontext,
+                        'questiontext' => $questiontext,
                         'cmid' => (int) ($question->cmid ?? 0),
                     ];
                 }

@@ -15,7 +15,7 @@
 // along with Moodle.  If not, see <https://www.gnu.org/licenses/>.
 
 /**
- * Plugin administration pages are defined here.
+ * Library functions of the AI Text to questions generator plugin.
  *
  * @package     local_aiquestions_m2
  * @category    admin
@@ -24,15 +24,13 @@
  */
 
 
-/**
- * Get questions from the API using Moodle's AI subsystem.
- *
- * @param object data data to create questions from
- * @return object questions of generated questions
- */
+ /**
+  * Get questions from the API using Moodle's AI subsystem or an Ollama server.
+  *
+  * @param stdClass $data Data to create questions from.
+  * @return stdClass The generated questions, or the error details.
+  */
 function local_aiquestions_m2_get_questions($data) {
-
-    global $CFG, $USER;
 
     // Prompt parts set by the admin.
     $primer = trim((string) get_config('local_aiquestions_m2', 'presettprimer1'));
@@ -50,15 +48,12 @@ function local_aiquestions_m2_get_questions($data) {
     $prompttext .= "<content>\n" . $story . "\n</content>\n\n";
     $prompttext .= $promptend;
 
-    // Check prompttext.
-    file_put_contents(__DIR__ . '/prompttext.txt', $prompttext);
-
-    // Get the context - use system context if no specific context is available.
-    $contextid = context_system::instance()->id;
+    // The request is made in the context of the course.
+    $contextid = \context_course::instance($data->courseid)->id;
 
     // Use Moodle's AI subsystem to generate questions.
     $aianswer = new \local_aiquestions_m2\sendtoai();
-    $result = $aianswer->execute($contextid, $prompttext);
+    $result = $aianswer->execute($contextid, $prompttext, (int) $data->userid);
 
     $questions = new stdClass(); // The questions object.
     if ($result['success']) {
@@ -607,12 +602,9 @@ function local_aiquestions_m2_check_gift($gift, $requireall = false) {
  * @return string Extracted text or empty string if extraction fails
  */
 function local_aiquestions_m2_extract_pdf_text($fileid) {
-    global $DB, $CFG;
+    global $CFG;
 
     try {
-        // Get file information.
-        $file = $DB->get_record('files', ['id' => $fileid], '*', MUST_EXIST);
-
         // Get the file storage.
         $fs = get_file_storage();
         $storedfile = $fs->get_file_by_id($fileid);
@@ -621,8 +613,8 @@ function local_aiquestions_m2_extract_pdf_text($fileid) {
             return '';
         }
 
-        // Create a temporary file to work with.
-        $tempfile = tempnam($CFG->dataroot . '/temp/', 'moodle_pdf_');
+        // Create a temporary file. Moodle removes the request directory automatically.
+        $tempfile = make_request_directory() . '/source.pdf';
         $storedfile->copy_content_to($tempfile);
 
         // Include the PDF parser.
@@ -631,9 +623,6 @@ function local_aiquestions_m2_extract_pdf_text($fileid) {
         $parser = new \Smalot\PdfParser\Parser();
         $pdf = $parser->parseFile($tempfile);
         $text = $pdf->getText();
-
-        // Clean up the temporary file.
-        unlink($tempfile);
 
         // UTF-8 safe, keeps á é í ó ö ő ú ü ű).
         // Make sure the text is valid UTF-8 (invalid bytes are dropped); otherwise /u regexes return null.
@@ -648,7 +637,7 @@ function local_aiquestions_m2_extract_pdf_text($fileid) {
 
         $text = trim($text);
         return $text;
-    } catch (Exception $e) {
+    } catch (\Throwable $e) {
         // Log the error for debugging.
         debugging('PDF extraction failed: ' . $e->getMessage(), DEBUG_DEVELOPER);
         return '';
